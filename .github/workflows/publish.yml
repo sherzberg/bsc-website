@@ -1,0 +1,75 @@
+# Publishes the site to the gh-pages branch, which GitHub Pages serves.
+#   main          -> the live site
+#   pull request  -> pr-preview/pr-<number>/, removed when the PR closes
+name: Publish site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+
+permissions:
+  contents: write
+
+concurrency: publish-${{ github.event.number || 'main' }}
+
+jobs:
+  publish:
+    # Pull requests from forks can't write to this repository.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event_name == 'push' && 'live' || 'preview' }}
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event.action != 'closed'
+        with:
+          path: site
+          persist-credentials: false
+
+      - name: Update gh-pages
+        id: publish
+        env:
+          REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+          PR: ${{ github.event.number }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          # Try again if another run pushes to gh-pages first.
+          for attempt in 1 2 3 4 5; do
+            rm -rf pages
+            if git ls-remote --exit-code "$REMOTE" refs/heads/gh-pages > /dev/null; then
+              git clone --quiet --depth 1 --branch gh-pages "$REMOTE" pages
+            else
+              git init --quiet --initial-branch gh-pages pages
+              git -C pages remote add origin "$REMOTE"
+            fi
+
+            dir="${PR:+pr-preview/pr-$PR/}"
+            if [ "$ACTION" = closed ]; then
+              rm -rf "pages/$dir"
+            else
+              mkdir -p "pages/$dir"
+              # Excluded files already on gh-pages are kept. GitHub adds CNAME there for the custom domain.
+              rsync -a --delete --exclude .git --exclude .github --exclude /README.md \
+                --exclude /pr-preview --exclude /CNAME --exclude /.nojekyll site/ "pages/$dir"
+              if [ -n "$PR" ]; then
+                # Keep previews out of search results.
+                find "pages/$dir" -name '*.html' -exec sed -i 's|<head>|<head>\n  <meta name="robots" content="noindex">|' {} +
+              fi
+              echo "url=$SITE_URL$dir" >> "$GITHUB_OUTPUT"
+            fi
+            touch pages/.nojekyll
+
+            cd pages
+            git add -A
+            if git diff --cached --quiet; then exit 0; fi
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit --quiet -m "Update ${PR:+preview for PR $PR }from ${GITHUB_SHA::7}"
+            if git push --quiet origin gh-pages; then exit 0; fi
+            cd ..
+            sleep $((attempt * 2))
+          done
+          exit 1
