@@ -119,10 +119,17 @@ nav a[aria-current] { border-color: var(--red); }
 
 .date { margin: 0 0 4px; font-weight: 600; color: var(--red); }
 
+/* Uniform pictures: three across, front above back */
+.looks { display: grid; grid-template-columns: repeat(3, minmax(0, 240px)); gap: 16px; margin: 0 0 20px; }
+.looks figure { margin: 0; }
+.looks img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+.looks figcaption { margin-top: 8px; font-weight: 600; line-height: 1.3; }
+
 /* Short facts: bold label, then text */
 .points { margin: 0; padding: 0; list-style: none; max-width: 65ch; }
 .points li { padding: 14px 0; border-top: 1px solid var(--line); }
 .points li:first-child { padding-top: 0; border: 0; }
+.points + p { margin: 14px 0 0; }
 
 .people { margin: 0; }
 .people div { display: grid; grid-template-columns: 1fr 2fr; gap: 4px 56px; padding: 22px 0; border-top: 1px solid var(--line); }
